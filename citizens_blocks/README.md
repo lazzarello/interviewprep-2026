@@ -42,3 +42,30 @@ Note that the feature's single-cell strategy is **less forward-looking** than th
 ## Running
 
 The original is run with `python main.py --fps 15` or omit the fps param to run slower. The feature is run with `python agent-coordination.py --fps 15`. Each version is not guaranteed to have a solvable board.
+
+### Rust port of the original
+
+From the repository root, run:
+
+```sh
+devenv shell -- cargo run --manifest-path citizens_blocks/Cargo.toml -- --fps 15
+```
+
+The Rust port preserves `main.py`'s single-cell boxes, permanent box ownership,
+sequential turns, BFS walking, greedy walk-plus-push scoring, persistent push
+directions, and finished-citizen wandering. It does not include the L-shape or
+speech feature from `agent-coordination.py`. Random starting boards are sampled
+independently; Rust and Python do not share a random-number sequence.
+
+Options match the original: `--fps` (default `2`), `--max-steps` (default `2000`),
+and `--no-color`. Use `--help` for usage. FPS must be positive and finite, with a
+frame interval that fits Rust's timer. Colors are enabled only for terminal stdout.
+Ctrl-C stops the game, restores the cursor, and prints the final round count.
+As in Python, disabling colors does not disable cursor-control escape sequences.
+The original heuristic can still stall or reach the step limit without winning.
+
+Run the Rust tests with:
+
+```sh
+devenv shell -- cargo test --manifest-path citizens_blocks/Cargo.toml
+```
