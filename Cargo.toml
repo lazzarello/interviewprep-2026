@@ -15,10 +15,6 @@ name = "interview_url_shortener"
 path = "url_shortener/interview_url_shortener.rs"
 
 [[bin]]
-name = "async_token_bucket"
-path = "rate_limiters/async_token_bucket.rs"
-
-[[bin]]
 name = "interview_distributed_cron"
 path = "distributed_cron/interview_distributed_cron.rs"
 

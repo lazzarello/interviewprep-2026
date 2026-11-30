@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+// define a data structure
 struct TokenBucket {
     capacity: f64,
     tokens: f64,
@@ -25,9 +26,9 @@ impl TokenBucket {
         }
     }
 
+    // try to acquire a token, return true/false
     fn try_acquire(&mut self, now: Instant) -> bool {
         self.refill(now);
-        // try to acquire a token, return true/false
         // spending tokens only needs to check if there are enough to spend
         if self.tokens >= 1.0 {
             // spend token
@@ -46,6 +47,7 @@ impl TokenBucket {
         self.last_updated = now;
     }
 
+    // a request costs one token so we need to wait missing / rate if we can't spend a token.
     fn wait_seconds(&self) -> f64 {
         if self.tokens >= 1.0 {
             0.0
@@ -59,7 +61,7 @@ impl TokenBucket {
     async fn acquire(&mut self) {
         loop {
             if self.try_acquire(Instant::now()) {
-                return; // how is this different than break; ?
+                return;
             } else {
                 let wait: f64 = self.wait_seconds();
                 tokio::time::sleep(Duration::from_secs_f64(wait)).await;
@@ -68,11 +70,13 @@ impl TokenBucket {
     }
 }
 
+// use the conconcurency flavor over the multi-threaded flavor
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     // create bucket and empty it
     let now = Instant::now();
     let mut empty_bucket = TokenBucket::new(2.0, 3.0, now).unwrap();
+    // loop three times (zero to three exclusive)
     for _ in 0..3 {
         assert!(empty_bucket.try_acquire(now));
     }
@@ -82,7 +86,8 @@ async fn main() {
     let begining = Instant::now();
     // create a future with these statements but do not execute them
     let heartbeat = async {
-        for tick in 1..=3 {
+        // run ten (one through three inclusive) ticks at 10 per second
+        for tick in 1..=10 {
             tokio::time::sleep(Duration::from_millis(100)).await;
             println!("Heartbeat {tick}");
         }
