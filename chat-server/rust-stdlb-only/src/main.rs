@@ -1,9 +1,8 @@
 use std::io::Write;
 use std::io::{BufRead, BufReader};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::mpsc::Sender;
 
-use crate::RoomEvent::Joined;
+use crate::RoomEvent::{Joined, Line};
 
 enum RoomEvent {
     Joined(SocketAddr, TcpStream),
@@ -11,7 +10,7 @@ enum RoomEvent {
 }
 
 fn echo_client(
-    mut stream: TcpStream,
+    stream: TcpStream,
     tx: std::sync::mpsc::Sender<RoomEvent>,
     peer_addr: SocketAddr,
 ) -> std::io::Result<()> {
@@ -26,7 +25,7 @@ fn echo_client(
             break;
         } else {
             // stream.write_all(line.as_bytes())?;
-            if tx.send(RoomEvent::Line(peer_addr, line.clone())).is_err() {
+            if tx.send(Line(peer_addr, line.clone())).is_err() {
                 break;
             }
         }
@@ -76,7 +75,6 @@ fn main() -> std::io::Result<()> {
             if let Err(err) = echo_client(stream, tx_msg, peer_addr) {
                 eprintln!("{peer_addr}: {err}");
             }
-            // this frees up the main thread to accept() more connections
         });
     }
 }
