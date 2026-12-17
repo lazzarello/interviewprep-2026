@@ -47,7 +47,7 @@ fn distances_from_shelter(
         for (row, col) in current_layer {
             for (dr, dc) in steps {
                 let neighbor = (row + dr, col + dc);
-                match tile_at(&board, neighbor.0, neighbor.1) {
+                match tile_at(board, neighbor.0, neighbor.1) {
                     Some(b'#') | None => continue,
                     _ => {
                         if visited.insert(neighbor) {
