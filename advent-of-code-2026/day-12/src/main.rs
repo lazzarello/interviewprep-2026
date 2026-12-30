@@ -155,7 +155,111 @@ fn expand_layout(layout: &[Vec<u8>], layouts: &HashMap<u8, Vec<Vec<u8>>>) -> Vec
     big_board
 }
 
+fn summarize_exits(
+    layouts: &HashMap<u8, Vec<Vec<u8>>>,
+    tables: &HashMap<u8, [[Option<usize>; 4]; 4]>,
+) -> HashMap<u8, [[Option<usize>; 4]; 4]> {
+    let mut summaries: HashMap<u8, [[Option<usize>; 4]; 4]> = HashMap::new();
+    for (&name, room_layout) in layouts {
+        let region_graph = build_graph(room_layout, tables);
+        let width = room_layout[0].len();
+        let height = room_layout.len();
+        let mut boundary: Vec<usize> = Vec::new();
+
+        for row in 0..height {
+            boundary.push((row * width) * 4); // left
+            boundary.push((row * width + width - 1) * 4 + 1); // right
+        }
+
+        for col in 0..width {
+            boundary.push(col * 4 + 2); // top
+            boundary.push(((height - 1) * width + col) * 4 + 3); // bottom
+        }
+
+        assert_eq!(boundary.len(), 2 * height + 2 * width);
+        let mut dead_ends: Vec<usize> = Vec::new();
+        for &start in &boundary {
+            let mut reaches_another = false;
+            for &goal in &boundary {
+                if start == goal {
+                    continue;
+                }
+                if shortest_distance(&region_graph, start, goal).is_some() {
+                    reaches_another = true;
+                    break;
+                }
+            }
+            // record start as dead end
+            if !reaches_another {
+                dead_ends.push(start);
+            }
+        }
+
+        // ensure non-middle openings are dead ends
+        // let middle_openings = [40, 57, 10, 91];
+        let middle_row = height / 2;
+        let middle_col = width / 2;
+
+        let middle_openings = [
+            (middle_row * width) * 4,
+            (middle_row * width + width - 1) * 4 + 1,
+            middle_col * 4 + 2,
+            ((height - 1) * width + middle_col) * 4 + 3,
+        ];
+        for &node in &boundary {
+            if !middle_openings.contains(&node) {
+                assert!(dead_ends.contains(&node));
+            }
+        }
+        let mut summary = [[None; 4]; 4];
+
+        for (from, &start) in middle_openings.iter().enumerate() {
+            for (to, &goal) in middle_openings.iter().enumerate() {
+                summary[from][to] = shortest_distance(&region_graph, start, goal);
+            }
+        }
+
+        summaries.insert(name, summary);
+    }
+    summaries
+}
+
 fn main() {
+    let input = include_str!("input.txt");
+    let mut layouts: HashMap<u8, Vec<Vec<u8>>> = HashMap::new();
+    let mut boards: HashMap<u8, Vec<Vec<u8>>> = HashMap::new();
+
+    for room in input.split("Room \"").skip(1) {
+        let (name, diagrams) = room
+            .split_once("\":")
+            .expect("room header must end with quote and colon");
+
+        assert_eq!(name.len(), 1, "room name must be one ASCII character");
+        let name = name.as_bytes()[0];
+
+        let (recursive, mundane) = diagrams
+            .trim()
+            .split_once("\n\n")
+            .expect("room must contain two diagrams");
+
+        let recursive_grid = recursive
+            .lines()
+            .map(|line| line.as_bytes().to_vec())
+            .collect();
+
+        let mundane_grid = mundane
+            .lines()
+            .map(|line| line.as_bytes().to_vec())
+            .collect();
+
+        layouts.insert(name, recursive_grid);
+        boards.insert(name, mundane_grid);
+    }
+    assert_eq!(layouts.len(), 36);
+    assert_eq!(boards.len(), 36);
+    assert_eq!(boards[&b'T'].len(), 19);
+    // Example layouts and boards
+    /*
     let layouts: HashMap<u8, Vec<Vec<u8>>> = HashMap::from([
         (
             b'T',
@@ -198,9 +302,10 @@ fn main() {
             ],
         ),
     ]);
-
+    */
+    // single template layout
     let layout = layouts[&b'T'].clone();
-
+    /*
     let boards: HashMap<u8, Vec<Vec<u8>>> = HashMap::from([
         (
             b'T',
@@ -243,13 +348,14 @@ fn main() {
             ],
         ),
     ]);
-
-    let width = layout[0].len();
-    let height = layout.len();
-    // build a 100 node graph
+    */
     let mut tables: HashMap<u8, [[Option<usize>; 4]; 4]> = HashMap::new();
-    let doorways = [(2, 0), (2, 4), (0, 2), (4, 2)];
+    let size = boards[&b'T'].len() as isize;
+    let middle = size / 2;
+    let last = size - 1;
 
+    let doorways = [(middle, 0), (middle, last), (0, middle), (last, middle)];
+    // let doorways = [(2, 0), (2, 4), (0, 2), (4, 2)];
     // populate tables
     for (&name, board) in &boards {
         tables.insert(name, doorway_distances(board, &doorways));
@@ -257,28 +363,56 @@ fn main() {
 
     let graph = build_graph(&layout, &tables);
 
+    let summaries = summarize_exits(&layouts, &tables);
+
+    // assert_eq!(summaries[&b't'][0][3], Some(24)); // left to bottom
+    assert_eq!(summaries[&b't'][0][1], None); // left to right
+    assert_eq!(summaries.len(), layouts.len());
+    // assert_eq!(summaries.len(), 4);
+    // assert_eq!(summaries[&b'T'][0][1], Some(40));
+    // assert_eq!(summaries[&b'2'][0][2], Some(24));
+    // assert_eq!(summaries[&b'9'][0][1], None);
+
+    let round_two = summarize_exits(&layouts, &summaries);
+    // assert_eq!(round_two[&b'T'][0][1], Some(222));
+
+    let mut current = round_two;
+
+    for round in 3..=9 {
+        let next = summarize_exits(&layouts, &current);
+        current = next;
+        println!("Round {round}: {:?}", current[&b'T'][0][1]);
+    }
+    /*
+    // expand our layout to a big one
     let expanded_layout = expand_layout(&layout, &layouts);
     let expanded_width = expanded_layout[0].len();
     let expanded_height = expanded_layout.len();
-
-    assert_eq!(expanded_layout.len(), 25);
-    assert!(expanded_layout.iter().all(|row| row.len() == 25));
-    assert_eq!(expanded_layout[0].as_slice(), b"9222992299t9tt9t9tt992229");
-
+    let expanded_maze = expand_layout(&expanded_layout, &boards);
     // expand the graph from all layouts
     let expand_graph = build_graph(&expanded_layout, &tables);
-    assert_eq!(expand_graph.len(), 2500);
     // get all right edge entrances (doorways)
     // loop over all exits to run distances_from_exit on a single doorway
     // to each left exit. Store the shortest path for that iteration
     // repeat until done. Outside loop return shortest path doorway coordinates.
-    let entrances = [(2, 0), (7, 0), (12, 0), (17, 0), (22, 0)];
-    let exits = [(2, 24), (7, 24), (12, 24), (17, 24), (22, 24)];
+    let mut entrances: Vec<(isize, isize)> = Vec::new();
+    let mut exits: Vec<(isize, isize)> = Vec::new();
+    let last_col = expanded_maze[0].len() - 1;
+    for (row, tiles) in expanded_maze.iter().enumerate() {
+        // left entrances
+        if tiles[0] == b'.' {
+            entrances.push((row as isize, 0));
+        }
+        // right exits
+        if tiles[last_col] == b'.' {
+            exits.push((row as isize, last_col as isize));
+        }
+    }
     let mut best: Option<(usize, (isize, isize), (isize, isize))> = None;
-    let big_board = expand_layout(&layout, &boards);
-    for exit in exits {
-        let distances = distances_from_exit(&big_board, exit);
-        for entrance in entrances {
+    // let big_board = expand_layout(&layout, &boards);
+    for &exit in &exits {
+        let distances = distances_from_exit(&expanded_maze, exit);
+        for &entrance in &entrances {
             // if some steps can be found in distances for the entrance,
             // let improves match best and assign None if true,
             // or assign a new value if steps is less than a type of (usize, (isize, isize),
@@ -320,6 +454,8 @@ fn main() {
             }
         }
     }
-    // assert_eq!(graph_best, Some(40));
+    let (bfs_steps, _, _) = best.expect("expanded maze must have a route");
+    assert_eq!(graph_best, Some(bfs_steps));
     println!("One-expansion graph minimum: {graph_best:?}");
+    */
 }
